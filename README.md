@@ -552,5 +552,9 @@ first — it stores the bearer token in the collection variable `token`.
 
 ## 14. License
 
+Developed and Maintained by:
+Chetan Chaudhari
+PG-DAC, C-DAC Mumbai
+
 Copyright (c) 2026 Chetan Chaudhari
 
