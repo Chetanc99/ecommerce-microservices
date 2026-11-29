@@ -552,4 +552,5 @@ first — it stores the bearer token in the collection variable `token`.
 
 ## 14. License
 
-No license has been added yet.
+Copyright (c) 2026 Chetan Chaudhari
+
