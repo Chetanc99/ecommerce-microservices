@@ -17,6 +17,16 @@ const PAGE_SIZE = 12;
 
 const CATEGORIES = [
   'Electronics',
+  'Laptops',
+  'Smartphones',
+  'Tablets',
+  'Headphones and Earbuds',
+  'Smart Watches',
+  'Monitors',
+  'Keyboards and Mouse',
+  'Gaming Accessories',
+  'Speakers',
+  'Computer Accessories',
   'Fashion',
   'Home',
   'Books',

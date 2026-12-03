@@ -1,4 +1,4 @@
-# NovaCart — E-Commerce Microservices Platform
+# ShopNexa — E-Commerce Microservices Platform
 
 A portfolio-grade e-commerce platform built as a set of Spring Boot microservices behind an
 API Gateway, with a React storefront, Razorpay test-mode payments, Kafka eventing, Redis
@@ -186,7 +186,7 @@ Bean Validation, and `@RestControllerAdvice` problem details.
 - Adds `X-Correlation-Id`; strips client-supplied identity headers.
 - Unified `application/problem+json` errors for `401` and unavailable-downstream cases.
 
-### Frontend (NovaCart)
+### Frontend (ShopNexa)
 - Product grid with search, category filter, pagination, sorting.
 - Product detail, quantity-aware cart persisted in `localStorage`.
 - Register / login, protected routes, profile + password change.
@@ -393,7 +393,7 @@ docker compose up --build
 
 | URL | What |
 |---|---|
-| http://localhost:3000 | NovaCart frontend |
+| http://localhost:3000 | ShopNexa frontend |
 | http://localhost:8081 | API Gateway |
 | http://localhost:8025 | MailHog inbox |
 | http://localhost:3307 | MySQL (host port; root / `DB_ROOT_PASSWORD`) |
