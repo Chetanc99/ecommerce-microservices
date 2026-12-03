@@ -22,7 +22,7 @@ another service's tables; they collaborate over HTTP (internal endpoints) and Ka
 | Kafka | **IMPLEMENTED AND TESTED** — unit tests + live broker; transactional outbox event published to `order.created` in the smoke run |
 | Redis | **IMPLEMENTED AND TESTED** cache hit/evict with graceful degradation; live container healthy |
 | MySQL + Flyway | **IMPLEMENTED AND TESTED** — migrations applied successfully to all five live MySQL schemas with `ddl-auto=validate` |
-| React Frontend | **IMPLEMENTED AND TESTED** — `npm run build` succeeds; browser E2E against running stack **PENDING** |
+| React Frontend | **IMPLEMENTED AND TESTED** — storefront + ADMIN console; production build passes; live browser checks cover catalog, product detail, cart, login, checkout render, order history/detail, all ADMIN pages, and the USER→admin redirect with zero console/API errors. Razorpay payment submission remains pending. |
 | Docker Compose | **IMPLEMENTED AND TESTED** — full stack starts healthy; live register/login/product/order/outbox smoke verified |
 
 Full detail and honest limitations: [Section 12](#12-implementation-classification).
@@ -143,11 +143,14 @@ Bean Validation, and `@RestControllerAdvice` problem details.
 - JWT claims: `sub` (user id), `email`, `roles`, `iss`, `aud`, `jti`, `iat`, `exp`.
 - `GET/PUT /api/users/me`, `PUT /api/users/me/password`.
 - Optional startup bootstrap admin via `ADMIN_EMAIL` + `ADMIN_PASSWORD`.
+- ADMIN customer list/search/detail/stats with no password or hash data returned.
 - Correct `401` (missing/invalid token) vs `403` (role denied).
 
 ### Product Service
 - Public catalog reads: list (paged/sorted), get by id, category filter, name search.
 - ADMIN-only create/update/delete.
+- ADMIN catalog view with search, category/brand filters, low/out-of-stock filters, facets,
+  and summary statistics.
 - Stock updates with optimistic locking; over-reservation returns `409`.
 - Redis cache (`products`, 10-minute TTL, `ecommerce:` prefix) with automatic eviction on
   every mutation; Redis errors degrade to DB reads instead of failing requests.
@@ -162,6 +165,8 @@ Bean Validation, and `@RestControllerAdvice` problem details.
 - Cancel releases reserved stock and emits `OrderCancelled`; unpaid-only, idempotent.
 - Payment events move orders to `CONFIRMED` (`PaymentSuccessful`) or `PAYMENT_FAILED`
   (`PaymentFailed`), releasing stock on failure.
+- ADMIN order search/detail/stats/analytics and constrained shipping transitions
+  (`CONFIRMED→SHIPPED`, `SHIPPED→DELIVERED`).
 
 ### Payment Service
 - Creates a Razorpay order server-side and stores a `CREATED` payment row linked to the order.
@@ -173,6 +178,8 @@ Bean Validation, and `@RestControllerAdvice` problem details.
 - Emits `PaymentInitiated`, `PaymentSuccessful`, `PaymentFailed` through the outbox.
 - Payment status is visible only to its owner. Returns `503` when credentials are missing —
   the UI never fakes success.
+- Read-only ADMIN payment list/detail/stats/daily revenue reporting. No manual success
+  override or refund mutation is exposed.
 
 ### Notification Service
 - Consumes `OrderConfirmed`, `PaymentSuccessful`, `PaymentFailed`, `OrderCancelled`.
@@ -193,7 +200,11 @@ Bean Validation, and `@RestControllerAdvice` problem details.
 - Checkout creates the order, opens Razorpay Checkout, verifies the signature server-side,
   then shows the order.
 - Order history, order detail, cancel, payment status page.
-- Admin product management (`/admin/products`) gated by the `ADMIN` role.
+- ADMIN console at `/admin`: dashboard, products (list/add/edit/delete), categories,
+  orders (search/filter/detail/status transitions), payments (read-only), customers,
+  reports, and settings.
+- Admin routes and admin API calls are gated by the `ADMIN` role; normal users are blocked
+  by both the router and the backend.
 - Loading, empty, and error states. All API traffic goes to `/api` (gateway).
 
 ---
@@ -220,7 +231,7 @@ Base URL through the gateway: `http://localhost:8081` (frontend dev/prod proxy u
 | GET | `/api/products/{id}` | public | `200` or `404` |
 | GET | `/api/products/category/{category}?page=&size=&sort=` | public | Case-insensitive category |
 | GET | `/api/products/search?name=key&page=&size=&sort=` | public | Partial name search |
-| POST | `/api/products` | ADMIN | `{ "name", "description", "price", "quantity", "category", "imageUrl" }` → `201` |
+| POST | `/api/products` | ADMIN | `{ "name", "description", "price", "quantity", "category", "brand", "imageUrl" }` → `201` |
 | PUT | `/api/products/{id}` | ADMIN | Same body |
 | DELETE | `/api/products/{id}` | ADMIN | `204` |
 
@@ -233,7 +244,8 @@ Base URL through the gateway: `http://localhost:8081` (frontend dev/prod proxy u
 | GET | `/api/orders/{orderId}` | bearer | Owner or ADMIN |
 | PUT | `/api/orders/{orderId}/cancel` | bearer | Owner; `PENDING_PAYMENT`/`PAYMENT_FAILED` only |
 
-Status values: `PENDING_PAYMENT`, `CONFIRMED`, `PAYMENT_FAILED`, `CANCELLED`.
+Status values: `PENDING_PAYMENT`, `CONFIRMED`, `SHIPPED`, `DELIVERED`, `PAYMENT_FAILED`,
+`CANCELLED`.
 
 ### Payments (`/api/payments`)
 
@@ -243,6 +255,27 @@ Status values: `PENDING_PAYMENT`, `CONFIRMED`, `PAYMENT_FAILED`, `CANCELLED`.
 | POST | `/api/payments/verify` | bearer | `{ razorpayOrderId, razorpayPaymentId, razorpaySignature }` → verified status |
 | GET | `/api/payments/order/{orderId}` | bearer | Owner's payment status |
 | POST | `/api/payments/webhook` | Razorpay signature | Raw body; headers `X-Razorpay-Signature`, `X-Razorpay-Event-Id` |
+
+### Admin (`ADMIN` role only)
+
+All admin routes return `403` for a normal `USER` token.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/products/admin?query=&category=&brand=&lowStock=&outOfStock=&page=&size=&sort=` | Filtered catalog + paging |
+| GET | `/api/products/admin/stats` | Product, category, brand, low/out-of-stock totals |
+| GET | `/api/orders/admin?query=&status=&userId=&from=&to=&page=&size=&sort=` | All orders with search/filter |
+| GET | `/api/orders/admin/stats` | Order status totals |
+| GET | `/api/orders/admin/analytics?days=14` | Daily paid-order/revenue series + best sellers |
+| GET | `/api/orders/admin/{orderId}` | Full admin order detail |
+| PUT | `/api/orders/admin/{orderId}/status` | `{ "status": "SHIPPED" }`; only `CONFIRMED→SHIPPED`, `SHIPPED→DELIVERED`, and `PENDING_PAYMENT`/`PAYMENT_FAILED→CANCELLED` |
+| GET | `/api/payments/admin?query=&status=&from=&to=&page=&size=&sort=` | Read-only payment records |
+| GET | `/api/payments/admin/stats` | Payment outcome/revenue totals |
+| GET | `/api/payments/admin/analytics?days=14` | Daily verified revenue series |
+| GET | `/api/payments/admin/{paymentId}` | Read-only payment detail |
+| GET | `/api/users/admin/customers?query=&page=&size=&sort=` | Customer list without password data |
+| GET | `/api/users/admin/customers/{userId}` | Customer detail without password data |
+| GET | `/api/users/admin/stats` | Customer totals |
 
 ### Internal (not routed by the gateway)
 
@@ -440,8 +473,31 @@ cmd /c npm run build
 
 ### Bootstrap an ADMIN user
 
-Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env` and restart the auth service; the account
-is created or promoted on startup.
+Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env` and restart the auth service. On startup the
+auth service creates the account if the email is new, or promotes an existing matching
+account to `ADMIN`. It does not reset an existing user's password or name. Keep `.env`
+gitignored; no default admin password is hardcoded.
+
+After login, open `http://localhost:3000/admin/dashboard`. The admin console covers:
+
+| Route | Purpose |
+|---|---|
+| `/admin/dashboard` | Live product/order/payment/customer totals, charts, recent orders, best sellers |
+| `/admin/products` | Search/filter products, low/out-of-stock views, edit/delete |
+| `/admin/products/new` | Add a product |
+| `/admin/categories` | Categories and brands derived from product data |
+| `/admin/orders` | Search/filter all orders and open order detail |
+| `/admin/orders/{orderId}` | Items, customer, totals, payment state, safe status transitions |
+| `/admin/payments` | Read-only payment list and detail |
+| `/admin/customers` | Customer list and detail, without password data |
+| `/admin/reports` | 30-day sales, revenue, status, catalog, and payment reporting |
+| `/admin/settings` | Signed-in admin details and password change |
+
+Admin limitations are intentional: categories are derived from products; payments are
+read-only; refunds are unavailable because the backend has no refund flow; customer
+deactivation is unsupported because the auth schema has no enabled/locked field; and order
+status history is not stored. The panel never displays JWT keys, database credentials, or
+Razorpay secrets.
 
 ---
 
@@ -502,8 +558,24 @@ re-processing.
   idempotency, settlement transitions, outbox records.
 - Notification idempotency and e-mail content for all four events.
 - Gateway public-route rules, JWT filter header injection, routing, downstream `503`.
-- Full reactor build and all 162 tests.
-- Frontend production build.
+- Full backend reactor test suite.
+- Frontend production build, including the ADMIN console routes and pages.
+- Admin backend: product filters/stats, order search/detail/stats/analytics/transitions,
+  read-only payment reporting, and customer list/detail/stats with no password fields.
+- ADMIN-only authorization rules on `/api/products/admin/**`, `/api/orders/admin/**`,
+  `/api/payments/admin/**`, and `/api/users/admin/**`; normal `USER` tokens receive `403`.
+- Live ADMIN API checks: product filters/stats/CRUD, order search/detail/stats/analytics/
+  transitions, read-only payment list/detail/stats/analytics, and customer list/detail/stats
+  with no password fields.
+- Live customer flow: order creation reserved stock, cancellation released it; invalid
+  `CONFIRMED→DELIVERED` was rejected with `409` and valid `CONFIRMED→SHIPPED→DELIVERED`
+  succeeded.
+- Live browser checks at `localhost:3000`: all ADMIN pages and the storefront catalog,
+  product detail, cart, login, checkout render, order history, and order detail loaded with
+  zero console/API errors; a normal USER token at `/admin/dashboard` redirected to `/` with
+  no admin navigation.
+- Verification cleanup: temporary product/order/USER/outbox records and the test cart item
+  were removed, and the pre-test order status was restored.
 - Docker Compose full-stack startup: all 11 containers healthy; gateway and frontend return HTTP 200.
 - Live MySQL Flyway migrations in `ecommerce_db`, `product_db`, `order_db`, `payment_db`,
   and `notification_db` with `ddl-auto=validate`.
@@ -511,16 +583,22 @@ re-processing.
   10→8 and the `OrderCreated` outbox event published to `order.created`.
 
 ### IMPLEMENTED BUT NOT FULLY TESTED
-- Razorpay test-mode checkout and webhook E2E (needs sandbox credentials).
-- Browser-level E2E of the full purchase flow.
+- Razorpay test-mode checkout submission and webhook settlement E2E (needs sandbox credentials).
+- Browser-level submission of the purchase flow through Razorpay checkout; the checkout page
+  renders correctly, but no payment was submitted during verification.
 - SMTP delivery to a real mailbox (MailHog is running but no message was asserted live).
 - Redis cache hit/evict measured against the live server (container is healthy and wired;
   cache semantics are covered by integration tests with the test provider).
+- Admin payment data is read-only; payment method is not stored, so the UI reports it as
+  unavailable. Refunds and manual payment-success changes are not implemented.
+- Customer deactivation is not implemented because the current auth schema has no
+  enabled/locked column.
 
 ### PENDING / OUT OF SCOPE
 - Razorpay **live** mode (deliberately unsupported; test mode only).
-- Real refunds after a paid order is cancelled (`refund` status is not implemented; the
-  cancellation e-mail says the payment "will be reviewed for refund").
+- Real refunds for paid orders (`refund` status and refund endpoints are not implemented; the
+  admin panel reports refunds as unavailable and the cancellation e-mail says the payment
+  "will be reviewed for refund").
 - Shipping address, tax, inventory reservation expiry, and scheduled reconciliation.
 - Distributed tracing (OpenTelemetry), rate limiting, and production observability.
 - CI pipeline and load/performance testing.
@@ -528,7 +606,15 @@ re-processing.
   Flyway baseline is required when adopting this on an old schema).
 
 ### Known limitations
-- The customer can pay, then cancel only unpaid orders; refunds are manual.
+- Paid orders cannot be cancelled from the storefront and there is no refund flow in the
+  backend; unpaid orders can still be cancelled and release stock.
+- Admin categories are derived from product category values; there is no separate category
+  entity or category CRUD.
+- Admin order transitions are limited to `CONFIRMED→SHIPPED`, `SHIPPED→DELIVERED`, and
+  `PENDING_PAYMENT`/`PAYMENT_FAILED→CANCELLED`. Only the current status is stored, so there
+  is no order status history or audit timeline.
+- Admin payments are read-only; there is no refund endpoint, manual success override, or
+  stored payment method.
 - Stock reservations have no timeout: an abandoned unpaid order keeps stock reserved until
   the payment fails or the order is cancelled. A sweeper job is future work.
 - Kafka topics are auto-created; production should pre-create them with explicit partitions

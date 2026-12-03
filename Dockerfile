@@ -8,7 +8,7 @@ WORKDIR /workspace
 COPY . .
 
 ARG MODULE
-RUN mvn -B -pl "${MODULE}" -am -DskipTests package
+RUN mvn -B -pl "${MODULE}" -am -Dmaven.test.skip=true package
 
 
 FROM eclipse-temurin:21-jre-alpine
