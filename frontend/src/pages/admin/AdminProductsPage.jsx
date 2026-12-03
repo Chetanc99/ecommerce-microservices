@@ -1,296 +1,246 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
-  createProduct,
-  deleteProduct,
-  listProducts,
-  searchProducts,
-  updateProduct
-} from '../../api/products.js';
+  getAdminProductStats,
+  listAdminProducts
+} from '../../api/admin.js';
+import { deleteProduct } from '../../api/products.js';
 import { useToast } from '../../context/ToastContext.jsx';
-import { formatMoney } from '../../utils/format.js';
-import Pagination from '../../components/Pagination.jsx';
-import Spinner from '../../components/Spinner.jsx';
+import AdminPageHeader from '../../components/admin/AdminPageHeader.jsx';
+import AdminStatCard from '../../components/admin/AdminStatCard.jsx';
 import ErrorAlert from '../../components/ErrorAlert.jsx';
 import EmptyState from '../../components/EmptyState.jsx';
+import Pagination from '../../components/Pagination.jsx';
+import Spinner from '../../components/Spinner.jsx';
+import { formatMoney } from '../../utils/format.js';
 
-const EMPTY_FORM = {
-  name: '',
-  description: '',
-  price: '',
-  quantity: '',
-  category: '',
-  imageUrl: ''
-};
+const PAGE_SIZE = 12;
+
+function stockLabel(quantity) {
+  if (quantity <= 0) return { label: 'Out of stock', tone: 'danger' };
+  if (quantity <= 5) return { label: 'Low stock', tone: 'warning' };
+  return { label: 'In stock', tone: 'success' };
+}
 
 export default function AdminProductsPage() {
   const { push } = useToast();
+  const [searchParams] = useSearchParams();
+
+  const initialCategory = searchParams.get('category') || '';
+  const initialBrand = searchParams.get('brand') || '';
+  const initialStock = searchParams.get('lowStock') === 'true'
+    ? 'low'
+    : searchParams.get('outOfStock') === 'true'
+      ? 'out'
+      : '';
 
   const [page, setPage] = useState(0);
-  const [query, setQuery] = useState('');
+  const [filters, setFilters] = useState({
+    query: '',
+    category: initialCategory,
+    brand: initialBrand,
+    stock: initialStock
+  });
   const [searchInput, setSearchInput] = useState('');
   const [data, setData] = useState(null);
+  const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [statsLoading, setStatsLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  const [formOpen, setFormOpen] = useState(false);
-  const [editingId, setEditingId] = useState(null);
-  const [form, setForm] = useState(EMPTY_FORM);
-  const [saving, setSaving] = useState(false);
+  const loadStats = useCallback(async () => {
+    setStatsLoading(true);
+    try {
+      setStats(await getAdminProductStats());
+    } catch (exception) {
+      setError(exception);
+    } finally {
+      setStatsLoading(false);
+    }
+  }, []);
 
-  const load = useCallback(async () => {
+  const loadProducts = useCallback(async () => {
     setLoading(true);
     setError(null);
 
     try {
-      const response = query
-        ? await searchProducts(query, { page, size: 10 })
-        : await listProducts({ page, size: 10 });
-      setData(response);
+      setData(await listAdminProducts({
+        query: filters.query || undefined,
+        category: filters.category || undefined,
+        brand: filters.brand || undefined,
+        lowStock: filters.stock === 'low' ? true : undefined,
+        outOfStock: filters.stock === 'out' ? true : undefined,
+        page,
+        size: PAGE_SIZE
+      }));
     } catch (exception) {
       setError(exception);
     } finally {
       setLoading(false);
     }
-  }, [page, query]);
+  }, [filters, page]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    loadStats();
+  }, [loadStats]);
 
-  const openCreate = () => {
-    setEditingId(null);
-    setForm(EMPTY_FORM);
-    setFormOpen(true);
-    setError(null);
+  useEffect(() => {
+    loadProducts();
+  }, [loadProducts]);
+
+  const categoryOptions = useMemo(
+    () => (stats?.categories || []).map((item) => item.name),
+    [stats]
+  );
+  const brandOptions = useMemo(
+    () => (stats?.brands || []).map((item) => item.name),
+    [stats]
+  );
+
+  const updateFilter = (field, value) => {
+    setPage(0);
+    setFilters((current) => ({ ...current, [field]: value }));
   };
 
-  const openEdit = (product) => {
-    setEditingId(product.id);
-    setForm({
-      name: product.name,
-      description: product.description || '',
-      price: String(product.price),
-      quantity: String(product.quantity),
-      category: product.category,
-      imageUrl: product.imageUrl || ''
-    });
-    setFormOpen(true);
-    setError(null);
-  };
-
-  const closeForm = () => {
-    setFormOpen(false);
-    setEditingId(null);
-    setForm(EMPTY_FORM);
-  };
-
-  const handleSubmit = async (event) => {
+  const applySearch = (event) => {
     event.preventDefault();
-    setSaving(true);
-    setError(null);
+    updateFilter('query', searchInput.trim());
+  };
 
-    const payload = {
-      name: form.name.trim(),
-      description: form.description.trim(),
-      price: Number(form.price),
-      quantity: Number(form.quantity),
-      category: form.category.trim(),
-      imageUrl: form.imageUrl.trim() || null
-    };
-
-    try {
-      if (editingId) {
-        await updateProduct(editingId, payload);
-        push('Product updated', 'success');
-      } else {
-        await createProduct(payload);
-        push('Product created', 'success');
-      }
-
-      closeForm();
-      await load();
-    } catch (exception) {
-      setError(exception);
-    } finally {
-      setSaving(false);
-    }
+  const clearFilters = () => {
+    setSearchInput('');
+    setPage(0);
+    setFilters({ query: '', category: '', brand: '', stock: '' });
   };
 
   const handleDelete = async (product) => {
-    if (!window.confirm(`Delete “${product.name}”?`)) {
+    if (!window.confirm(`Delete “${product.name}”? This permanently removes the catalog item.`)) {
       return;
     }
 
     try {
       await deleteProduct(product.id);
       push('Product deleted', 'success');
-      await load();
+      await Promise.all([loadProducts(), loadStats()]);
     } catch (exception) {
       setError(exception);
     }
   };
 
-  const handleSearch = (event) => {
-    event.preventDefault();
-    setPage(0);
-    setQuery(searchInput.trim());
-  };
-
   return (
-    <div className="page">
-      <div className="page-heading">
-        <div>
-          <h1>Product administration</h1>
-          <span className="muted">Create, update and remove catalog items (ADMIN only)</span>
-        </div>
-        <button type="button" className="btn btn--primary" onClick={openCreate}>
-          + New product
-        </button>
-      </div>
+    <div>
+      <AdminPageHeader title="Products" subtitle="Manage catalog items, pricing, inventory, brands, and images.">
+        <Link to="/admin/products/new" className="btn btn--primary">+ Add product</Link>
+      </AdminPageHeader>
 
       <ErrorAlert error={error} title="Product operation failed" />
 
-      {formOpen && (
-        <section className="panel">
-          <div className="panel__heading">
-            <h2>{editingId ? `Edit product #${editingId}` : 'Create product'}</h2>
-            <button type="button" className="link-button" onClick={closeForm}>
-              Close
-            </button>
+      <section className="admin-stat-grid admin-stat-grid--compact">
+        <AdminStatCard label="Catalog size" value={statsLoading ? '…' : stats?.totalProducts ?? '—'} />
+        <AdminStatCard label="Low stock" value={statsLoading ? '…' : stats?.lowStockProducts ?? '—'} tone="warning" />
+        <AdminStatCard label="Out of stock" value={statsLoading ? '…' : stats?.outOfStockProducts ?? '—'} tone="danger" />
+        <AdminStatCard label="Categories" value={statsLoading ? '…' : stats?.totalCategories ?? '—'} />
+      </section>
+
+      <section className="admin-panel admin-panel--filters">
+        <form className="admin-filter-form" onSubmit={applySearch}>
+          <label>
+            Search
+            <input
+              type="search"
+              value={searchInput}
+              onChange={(event) => setSearchInput(event.target.value)}
+              placeholder="Name, brand, or ID"
+            />
+          </label>
+
+          <label>
+            Category
+            <select value={filters.category} onChange={(event) => updateFilter('category', event.target.value)}>
+              <option value="">All categories</option>
+              {categoryOptions.map((category) => (
+                <option key={category} value={category}>{category}</option>
+              ))}
+            </select>
+          </label>
+
+          <label>
+            Brand
+            <select value={filters.brand} onChange={(event) => updateFilter('brand', event.target.value)}>
+              <option value="">All brands</option>
+              {brandOptions.map((brand) => (
+                <option key={brand} value={brand}>{brand}</option>
+              ))}
+            </select>
+          </label>
+
+          <label>
+            Stock
+            <select value={filters.stock} onChange={(event) => updateFilter('stock', event.target.value)}>
+              <option value="">All stock</option>
+              <option value="low">Low stock</option>
+              <option value="out">Out of stock</option>
+            </select>
+          </label>
+
+          <div className="admin-filter-form__actions">
+            <button type="submit" className="btn btn--primary btn--sm">Apply</button>
+            <button type="button" className="btn btn--ghost btn--sm" onClick={clearFilters}>Reset</button>
           </div>
-
-          <form onSubmit={handleSubmit} className="form form--grid">
-            <label>
-              Name
-              <input
-                required
-                maxLength={255}
-                value={form.name}
-                onChange={(event) => setForm({ ...form, name: event.target.value })}
-              />
-            </label>
-            <label>
-              Category
-              <input
-                required
-                maxLength={100}
-                value={form.category}
-                onChange={(event) => setForm({ ...form, category: event.target.value })}
-              />
-            </label>
-            <label>
-              Price (INR)
-              <input
-                type="number"
-                required
-                min="0.01"
-                step="0.01"
-                value={form.price}
-                onChange={(event) => setForm({ ...form, price: event.target.value })}
-              />
-            </label>
-            <label>
-              Stock quantity
-              <input
-                type="number"
-                required
-                min="0"
-                step="1"
-                value={form.quantity}
-                onChange={(event) => setForm({ ...form, quantity: event.target.value })}
-              />
-            </label>
-            <label className="form__span">
-              Image URL
-              <input
-                type="url"
-                maxLength={500}
-                placeholder="https://…"
-                value={form.imageUrl}
-                onChange={(event) => setForm({ ...form, imageUrl: event.target.value })}
-              />
-            </label>
-            <label className="form__span">
-              Description
-              <textarea
-                rows={3}
-                maxLength={2000}
-                value={form.description}
-                onChange={(event) => setForm({ ...form, description: event.target.value })}
-              />
-            </label>
-            <div className="form__actions form__span">
-              <button type="submit" className="btn btn--primary" disabled={saving}>
-                {saving ? 'Saving…' : editingId ? 'Save changes' : 'Create product'}
-              </button>
-              <button type="button" className="btn btn--ghost" onClick={closeForm}>
-                Cancel
-              </button>
-            </div>
-          </form>
-        </section>
-      )}
-
-      <form className="search search--inline" onSubmit={handleSearch} role="search">
-        <input
-          type="search"
-          value={searchInput}
-          onChange={(event) => setSearchInput(event.target.value)}
-          placeholder="Search catalog by name"
-          aria-label="Search catalog"
-        />
-        <button type="submit" className="btn btn--ghost">
-          Search
-        </button>
-        {query && (
-          <button
-            type="button"
-            className="btn btn--ghost"
-            onClick={() => {
-              setSearchInput('');
-              setQuery('');
-              setPage(0);
-            }}
-          >
-            Clear
-          </button>
-        )}
-      </form>
+        </form>
+      </section>
 
       {loading ? (
-        <Spinner label="Loading catalog…" />
+        <Spinner label="Loading products…" />
       ) : data?.content?.length ? (
         <>
           <div className="table-wrap">
-            <table className="table">
+            <table className="table admin-table">
               <thead>
                 <tr>
-                  <th>ID</th>
-                  <th>Name</th>
+                  <th>Product</th>
                   <th>Category</th>
+                  <th>Brand</th>
                   <th>Price</th>
                   <th>Stock</th>
+                  <th>Availability</th>
                   <th aria-label="Actions" />
                 </tr>
               </thead>
               <tbody>
-                {data.content.map((product) => (
-                  <tr key={product.id}>
-                    <td>#{product.id}</td>
-                    <td>{product.name}</td>
-                    <td>{product.category}</td>
-                    <td>{formatMoney(product.price)}</td>
-                    <td>{product.quantity}</td>
-                    <td className="table__actions">
-                      <button type="button" className="btn btn--ghost btn--sm" onClick={() => openEdit(product)}>
-                        Edit
-                      </button>
-                      <button type="button" className="btn btn--danger btn--sm" onClick={() => handleDelete(product)}>
-                        Delete
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                {data.content.map((product) => {
+                  const stock = stockLabel(product.quantity);
+                  return (
+                    <tr key={product.id}>
+                      <td>
+                        <div className="admin-product-cell">
+                          {product.imageUrl ? (
+                            <img src={product.imageUrl} alt="" loading="lazy" />
+                          ) : (
+                            <span className="admin-product-cell__placeholder">
+                              {product.name?.charAt(0)?.toUpperCase() || 'P'}
+                            </span>
+                          )}
+                          <span>
+                            <Link to={`/admin/products/${product.id}/edit`}>{product.name}</Link>
+                            <small>#{product.id}</small>
+                          </span>
+                        </div>
+                      </td>
+                      <td>{product.category}</td>
+                      <td>{product.brand || '—'}</td>
+                      <td>{formatMoney(product.price)}</td>
+                      <td>{product.quantity}</td>
+                      <td><span className={`status status--${stock.tone}`}>{stock.label}</span></td>
+                      <td className="table__actions">
+                        <Link to={`/admin/products/${product.id}/edit`} className="btn btn--ghost btn--sm">Edit</Link>
+                        <button type="button" className="btn btn--danger btn--sm" onClick={() => handleDelete(product)}>
+                          Delete
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -298,7 +248,7 @@ export default function AdminProductsPage() {
           <Pagination page={data.page} totalPages={data.totalPages} onChange={setPage} />
         </>
       ) : (
-        !error && <EmptyState title="No products found" message="Create the first catalog item." />
+        !error && <EmptyState title="No products found" message="Try different filters or create a new catalog item." />
       )}
     </div>
   );
