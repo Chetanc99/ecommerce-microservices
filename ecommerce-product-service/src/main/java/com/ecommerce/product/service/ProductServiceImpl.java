@@ -122,6 +122,7 @@ public class ProductServiceImpl implements ProductService {
         product.setPrice(request.getPrice().setScale(2, RoundingMode.HALF_UP));
         product.setQuantity(request.getQuantity());
         product.setCategory(request.getCategory().trim());
+        product.setBrand(normalize(request.getBrand()));
         product.setImageUrl(request.getImageUrl());
     }
 
@@ -133,9 +134,18 @@ public class ProductServiceImpl implements ProductService {
                 product.getPrice(),
                 product.getQuantity(),
                 product.getCategory(),
+                product.getBrand(),
                 product.getImageUrl(),
                 product.getCreatedAt(),
                 product.getUpdatedAt()
         );
+    }
+
+    private String normalize(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 }

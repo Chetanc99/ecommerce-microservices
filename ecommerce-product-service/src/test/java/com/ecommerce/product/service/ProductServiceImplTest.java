@@ -157,7 +157,7 @@ class ProductServiceImplTest {
         assertThatThrownBy(() -> productService.deleteProduct(9L))
                 .isInstanceOf(ProductNotFoundException.class);
 
-        verify(productRepository, never()).delete(any());
+        verify(productRepository, never()).delete(any(Product.class));
     }
 
     @Test
