@@ -36,6 +36,9 @@ public class Product {
     @Column(nullable = false, length = 100)
     private String category;
 
+    @Column(length = 120)
+    private String brand;
+
     @Column(length = 500)
     private String imageUrl;
 
@@ -99,6 +102,14 @@ public class Product {
 
     public void setCategory(String category) {
         this.category = category;
+    }
+
+    public String getBrand() {
+        return brand;
+    }
+
+    public void setBrand(String brand) {
+        this.brand = brand;
     }
 
     public String getImageUrl() {
