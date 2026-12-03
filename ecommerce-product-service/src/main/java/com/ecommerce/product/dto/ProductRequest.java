@@ -29,6 +29,9 @@ public class ProductRequest {
     @Size(max = 100, message = "Category must be at most 100 characters")
     private String category;
 
+    @Size(max = 120, message = "Brand must be at most 120 characters")
+    private String brand;
+
     @Size(max = 500, message = "Image URL must be at most 500 characters")
     private String imageUrl;
 
@@ -70,6 +73,14 @@ public class ProductRequest {
 
     public void setCategory(String category) {
         this.category = category;
+    }
+
+    public String getBrand() {
+        return brand;
+    }
+
+    public void setBrand(String brand) {
+        this.brand = brand;
     }
 
     public String getImageUrl() {

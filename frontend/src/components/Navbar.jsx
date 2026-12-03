@@ -47,7 +47,7 @@ export default function Navbar() {
           )}
 
           {isAdmin && (
-            <NavLink to="/admin/products" onClick={close}>
+            <NavLink to="/admin/dashboard" onClick={close}>
               Admin
             </NavLink>
           )}

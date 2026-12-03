@@ -175,6 +175,18 @@ export default function OrderDetailPage() {
             </div>
           )}
 
+          {order.status === 'SHIPPED' && (
+            <div className="alert alert--info">
+              This order has been shipped. Delivery updates are handled by the store team.
+            </div>
+          )}
+
+          {order.status === 'DELIVERED' && (
+            <div className="alert alert--success">
+              This order has been delivered. Thank you for shopping with ShopNexa.
+            </div>
+          )}
+
           {CANCELLABLE.has(order.status) && (
             <button type="button" className="btn btn--danger btn--block" disabled={busy} onClick={handleCancel}>
               Cancel order

@@ -11,6 +11,7 @@ public record ProductResponse(
         BigDecimal price,
         Integer quantity,
         String category,
+        String brand,
         String imageUrl,
         LocalDateTime createdAt,
         LocalDateTime updatedAt
