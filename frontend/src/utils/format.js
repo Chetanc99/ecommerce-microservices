@@ -26,6 +26,8 @@ export function formatDate(value) {
 const STATUS_LABELS = {
   PENDING_PAYMENT: 'Awaiting payment',
   CONFIRMED: 'Confirmed',
+  SHIPPED: 'Shipped',
+  DELIVERED: 'Delivered',
   PAYMENT_FAILED: 'Payment failed',
   CANCELLED: 'Cancelled',
   CREATED: 'Payment created',
@@ -42,6 +44,10 @@ export function statusTone(status) {
   switch (status) {
     case 'CONFIRMED':
     case 'SUCCESS':
+      return 'success';
+    case 'SHIPPED':
+      return 'info';
+    case 'DELIVERED':
       return 'success';
     case 'PAYMENT_FAILED':
     case 'FAILED':
