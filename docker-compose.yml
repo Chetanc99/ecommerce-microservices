@@ -251,7 +251,7 @@ services:
       MAIL_HOST: mailhog
       MAIL_PORT: 1025
       MAIL_ENABLED: ${MAIL_ENABLED:-true}
-      MAIL_FROM: ${MAIL_FROM:-no-reply@novacart.local}
+      MAIL_FROM: ${MAIL_FROM:-no-reply@shopnexa.local}
     depends_on:
       mysql:
         condition: service_healthy

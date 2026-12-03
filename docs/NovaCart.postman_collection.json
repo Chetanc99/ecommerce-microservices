@@ -1,8 +1,8 @@
 {
   "info": {
     "_postman_id": "b7c1f3d2-6a4e-4f6b-9f1a-2f7c4d9e5a10",
-    "name": "NovaCart E-Commerce Platform",
-    "description": "Happy path and negative cases for the NovaCart microservices platform. All requests go through the API Gateway. Run 'Auth / Login' first: it stores the JWT in the {{token}} collection variable.",
+    "name": "ShopNexa E-Commerce Platform",
+    "description": "Happy path and negative cases for the ShopNexa microservices platform. All requests go through the API Gateway. Run 'Auth / Login' first: it stores the JWT in the {{token}} collection variable.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [

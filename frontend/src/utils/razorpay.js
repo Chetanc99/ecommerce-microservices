@@ -52,7 +52,7 @@ export async function openRazorpay({
         order_id: razorpayOrderId,
         amount: Math.round(Number(amount) * 100),
         currency,
-        name: 'NovaCart',
+        name: 'ShopNexa',
         description: 'Order payment',
         prefill: { name, email },
         theme: { color: '#4f46e5' },

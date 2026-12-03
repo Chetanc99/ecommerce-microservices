@@ -21,8 +21,8 @@ export default function Navbar() {
     <header className="site-header">
       <div className="container nav">
         <Link to="/" className="brand" onClick={close}>
-          <span className="brand__mark">N</span>
-          NovaCart
+          <span className="brand__mark">S</span>
+          ShopNexa
         </Link>
 
         <button
